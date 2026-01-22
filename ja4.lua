@@ -1,5 +1,5 @@
 -- A Lua script for HAProxy that generates JA4 TLS client fingerprints.
--- Version: v0.0.0
+-- Version: v0.0.1
 
 -- JA4 Algorithm: Copyright (c) 2023 FoxIO (BSD 3-Clause License)
 -- See https://github.com/FoxIO-LLC/ja4 for algorithm specification
