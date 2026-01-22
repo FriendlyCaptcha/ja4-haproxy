@@ -1,0 +1,104 @@
+# -------------------------------------------------------------------------- #
+
+# https://hub.docker.com/_/haproxy/tags
+# 3.2.10-trixie (linux/amd64)
+x-haproxy: &haproxy
+  image: haproxy@sha256:4a72e32dfd568951c0febdfa32a12c2d9de10491c34f2cf280f46d9db2635a42
+  command: ["haproxy", "-f", "/etc/haproxy/haproxy.cfg"]
+  environment:
+    - OPENSSL_CONF=/openssl.cnf
+
+# https://hub.docker.com/r/curlimages/curl/tags
+# 8.18.0 (linux/amd64)
+x-curl: &curl
+  image: curlimages/curl@sha256:d94d07ba9e7d6de898b6d96c1a072f6f8266c687af78a74f380087a0addf5d17
+
+# https://github.com/macbre/curl-http3/pkgs/container/curl-http3
+# 8.17.0
+x-curl-http3: &curl-http3
+  image: ghcr.io/macbre/curl-http3@sha256:69405c4626512bb553ee426edd7a188c59d93344164516c67822a2ae1f26c444
+
+# https://mcr.microsoft.com/en-us/artifact/mar/playwright
+# v1.57.0-noble-amd64
+x-playwright: &playwright
+  image: mcr.microsoft.com/playwright@sha256:8fb7af3bb488c51364d6554876a8eddf377736608327dbdf4177b4901faf7bc9
+
+# -------------------------------------------------------------------------- #
+
+services:
+
+  # HAProxy in HTTP mode.
+  haproxy-http:
+    <<: *haproxy
+    volumes:
+      - ../../ja4.lua:/etc/haproxy/ja4.lua:ro,z
+      - ./fixtures/haproxy-http.cfg:/etc/haproxy/haproxy.cfg:ro,z
+      - ./fixtures/certs:/etc/haproxy/certs:ro,z
+      - ./fixtures/openssl.cnf:/openssl.cnf:ro,z
+
+  # HAProxy in HTTP mode for testing custom non-printable ALPNs.
+  haproxy-http-alpn:
+    <<: *haproxy
+    volumes:
+      - ../../ja4.lua:/etc/haproxy/ja4.lua:ro,z
+      - ./fixtures/haproxy-http-alpn.cfg:/etc/haproxy/haproxy.cfg:ro,z
+      - ./fixtures/certs:/etc/haproxy/certs:ro,z
+      - ./fixtures/openssl.cnf:/openssl.cnf:ro,z
+
+  # HAProxy in TCP mode (runs Lua in tcp-request context).
+  haproxy-tcp:
+    <<: *haproxy
+    volumes:
+      - ../../ja4.lua:/etc/haproxy/ja4.lua:ro,z
+      - ./fixtures/haproxy-tcp.cfg:/etc/haproxy/haproxy.cfg:ro,z
+      - ./fixtures/certs:/etc/haproxy/certs:ro,z
+      - ./fixtures/openssl.cnf:/openssl.cnf:ro,z
+
+  # HAProxy in TCP mode for testing custom non-printable ALPNs.
+  haproxy-tcp-alpn:
+    <<: *haproxy
+    volumes:
+      - ../../ja4.lua:/etc/haproxy/ja4.lua:ro,z
+      - ./fixtures/haproxy-tcp-alpn.cfg:/etc/haproxy/haproxy.cfg:ro,z
+      - ./fixtures/certs:/etc/haproxy/certs:ro,z
+      - ./fixtures/openssl.cnf:/openssl.cnf:ro,z
+
+  # HAProxy with deny-on-error config (tests that pcall ensures var is always set).
+  haproxy-deny-on-error:
+    <<: *haproxy
+    volumes:
+      - ../../ja4.lua:/etc/haproxy/ja4.lua:ro,z
+      - ./fixtures/haproxy-deny-on-error.cfg:/etc/haproxy/haproxy.cfg:ro,z
+      - ./fixtures/certs:/etc/haproxy/certs:ro,z
+      - ./fixtures/openssl.cnf:/openssl.cnf:ro,z
+
+  # Make HTTP requests using curl.
+  curl:
+    <<: *curl
+    entrypoint: ["curl"]
+    environment:
+      - OPENSSL_CONF=/openssl.cnf
+    volumes:
+      - ./fixtures/certs:/certs:ro,z
+      - ./fixtures/openssl.cnf:/openssl.cnf:ro,z
+
+  # Make HTTP requests using curl and QUIC protocol.
+  curl-http3:
+    <<: *curl-http3
+    entrypoint: ["curl"]
+
+  # Make HTTP requests using headless chromium.
+  playwright:
+    <<: *playwright
+    volumes:
+      - ./fixtures/playwright:/app:z
+      - ja4lua_playwright_node_modules:/app/node_modules
+    working_dir: /app
+    entrypoint: ["/app/entrypoint.sh"]
+
+  # Make HTTP requests with fully controlled TLS params (and custom ALPNs).
+  utls-client:
+    build: ./fixtures/utls-client
+
+volumes:
+  ja4lua_playwright_node_modules:

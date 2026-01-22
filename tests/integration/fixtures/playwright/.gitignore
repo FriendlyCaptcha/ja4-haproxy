@@ -1,0 +1,5 @@
+*
+!.gitignore
+!entrypoint.sh
+!fetch.js
+!package.json

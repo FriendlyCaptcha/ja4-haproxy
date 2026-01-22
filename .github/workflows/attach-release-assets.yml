@@ -1,0 +1,18 @@
+name: Attach Release Assets
+
+permissions:
+  contents: write
+
+on:
+  release:
+    types: [created]
+
+jobs:
+  attach-assets:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Upload ja4.lua to release
+        run: gh release upload "${{ github.ref_name }}" ja4.lua
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

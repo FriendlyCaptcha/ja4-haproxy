@@ -1,0 +1,100 @@
+name: Tests
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - '**/.gitignore'
+      - 'LICENSE'
+      - 'benchmarks/**'
+  pull_request:
+    paths-ignore:
+      - '**.md'
+      - '**/.gitignore'
+      - 'LICENSE'
+      - 'benchmarks/**'
+  workflow_dispatch:
+
+jobs:
+
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install Lua and luacheck
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lua5.4 liblua5.4-dev luarocks
+          sudo luarocks --lua-version=5.4 install luacheck
+      - name: Run luacheck
+        run: luacheck ja4.lua tests/
+      - name: Install stylua
+        run: |
+          curl --proto '=https' --tlsv1.2 -fsSL \
+            https://github.com/JohnnyMorganz/StyLua/releases/download/v2.3.1/stylua-linux-x86_64.zip -o stylua.zip
+          echo "f0cfea40b3d72223497fa1650061f866e0d19a93a871aae22d3849f1bc9c2722  stylua.zip" | sha256sum -c
+          unzip stylua.zip
+          chmod +x stylua
+      - name: Check formatting
+        run: ./stylua --check ja4.lua tests/spec/
+
+  unit-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install Lua, busted, and luacov
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lua5.4 liblua5.4-dev luarocks
+          sudo luarocks --lua-version=5.4 install busted
+          sudo luarocks --lua-version=5.4 install luacov
+      - name: Run unit tests with coverage
+        run: busted --coverage --lua=/usr/bin/lua5.4 tests/spec
+      - name: Generate coverage report
+        run: luacov
+      - name: Extract coverage percentage
+        id: coverage
+        run: |
+          COVERAGE=$(grep -oP 'Total\s+\d+\s+\d+\s+\K[\d.]+' luacov.report.out)
+          echo "percentage=$COVERAGE" >> $GITHUB_OUTPUT
+      - name: Update coverage badge
+        uses: schneegans/dynamic-badges-action@e9a478b16159b4d31420099ba146cdc50f134483 # v1.7.0
+        with:
+          auth: ${{ secrets.GIST_TOKEN }}
+          gistID: bfd08b276c095984e88efba5f593c67d
+          filename: ja4-haproxy.covbadge.svg
+          label: coverage
+          message: ${{ steps.coverage.outputs.percentage }}%
+          valColorRange: ${{ steps.coverage.outputs.percentage }}
+          maxColorRange: 90
+          minColorRange: 70
+
+  integration-test-http:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Generate certs
+        run: ./scripts/gen-certs.sh
+      - name: Generate haproxy ALPN configs
+        run: python3 ./scripts/gen-haproxy-alpn.py
+      - name: Run integration tests (HTTP mode)
+        run: ./tests/integration/test.sh --http
+
+  integration-test-tcp:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Generate certs
+        run: ./scripts/gen-certs.sh
+      - name: Generate haproxy ALPN configs
+        run: python3 ./scripts/gen-haproxy-alpn.py
+      - name: Run integration tests (TCP mode)
+        run: ./tests/integration/test.sh --tcp

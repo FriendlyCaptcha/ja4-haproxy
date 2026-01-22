@@ -1,0 +1,72 @@
+# -------------------------------------------------------------------------- #
+
+# https://hub.docker.com/_/haproxy/tags
+# 3.2.10-trixie (linux/amd64)
+x-haproxy: &haproxy
+  image: haproxy@sha256:4a72e32dfd568951c0febdfa32a12c2d9de10491c34f2cf280f46d9db2635a42
+  command: ["haproxy", "-f", "/etc/haproxy/haproxy.cfg"]
+
+# https://hub.docker.com/r/curlimages/curl/tags
+# 8.18.0 (linux/amd64)
+x-curl: &curl
+  image: curlimages/curl@sha256:d94d07ba9e7d6de898b6d96c1a072f6f8266c687af78a74f380087a0addf5d17
+
+# https://hub.docker.com/r/grafana/k6/tags
+# 1.5.0 (linux/amd64)
+x-k6: &k6
+  image: grafana/k6@sha256:2072ea9eafa596532d9aee0cc0e0a50cfb0e7fb703981a46179af5f4f22c5ea4
+
+# -------------------------------------------------------------------------- #
+
+services:
+
+  haproxy-baseline:
+    <<: *haproxy
+    volumes:
+      - ./configs/haproxy.cfg:/etc/haproxy/haproxy.cfg:ro,z
+      - ./certs:/etc/haproxy/certs:ro,z
+
+  haproxy-lua:
+    <<: *haproxy
+    volumes:
+      - ./noop.lua:/etc/haproxy/noop.lua:ro,z
+      - ./configs/haproxy-lua.cfg:/etc/haproxy/haproxy.cfg:ro,z
+      - ./certs:/etc/haproxy/certs:ro,z
+
+  haproxy-ja4:
+    <<: *haproxy
+    volumes:
+      - ../ja4.lua:/etc/haproxy/ja4.lua:ro,z
+      - ./configs/haproxy-ja4.cfg:/etc/haproxy/haproxy.cfg:ro,z
+      - ./certs:/etc/haproxy/certs:ro,z
+
+  haproxy-baseline-mt:
+    <<: *haproxy
+    volumes:
+      - ./configs/haproxy-mt.cfg:/etc/haproxy/haproxy.cfg:ro,z
+      - ./certs:/etc/haproxy/certs:ro,z
+
+  haproxy-lua-mt:
+    <<: *haproxy
+    volumes:
+      - ./noop.lua:/etc/haproxy/noop.lua:ro,z
+      - ./configs/haproxy-lua-mt.cfg:/etc/haproxy/haproxy.cfg:ro,z
+      - ./certs:/etc/haproxy/certs:ro,z
+
+  haproxy-ja4-mt:
+    <<: *haproxy
+    volumes:
+      - ../ja4.lua:/etc/haproxy/ja4.lua:ro,z
+      - ./configs/haproxy-ja4-mt.cfg:/etc/haproxy/haproxy.cfg:ro,z
+      - ./certs:/etc/haproxy/certs:ro,z
+
+  curl:
+    <<: *curl
+    entrypoint: ["curl"]
+
+  k6:
+    <<: *k6
+    volumes:
+      - ./benchmark.js:/benchmark.js:ro,z
+      - ./results:/results:z
+    entrypoint: ["k6"]
