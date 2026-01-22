@@ -287,8 +287,6 @@ bytes seems enough for any real-world client.
 
 ## Limitations
 
-### ALPN field
-
 The last 2 characters of `JA4_a` is the ALPN field. The JA4 specification
 requires that you use the first ALPN ***advertised*** by the client.
 Unfortunately, when HAProxy terminates SSL (ie, `bind ... ssl`) then the only
