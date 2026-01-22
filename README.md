@@ -205,7 +205,14 @@ frontend foo
 
 ### HAProxy capture buffer size
 
-Regarding `tune.ssl.capture-buffer-size`:
+`tune.ssl.capture-buffer-size` sets the max (per-connection) buffer for
+capturing client hello data. The default is `0` (disabled).
+
+**Set the buffer too low and the JA4 can be wrong**, as HAProxy's
+`ssl_fc_*_bin()` functions would return truncated data to our Lua script. If a
+ClientHello lists more cipher suites than our buffer can hold, there'd be no
+room left for sig algorithms or extensions! You'd get extension count of `00`,
+and `JA4_c` would be `000000000000`.
 
 - **336 bytes** is probably enough for any real-world client.
     - 10M concurrent connections = extra ~3.3GB of RAM
@@ -223,9 +230,6 @@ or latency that I could see in benchmarks, so you're just limited by RAM.
 
 <br/>
 
-`tune.ssl.capture-buffer-size` sets the max (per-connection) buffer for
-capturing client hello data. The default is `0` (ie, disabled).
-
 The capture buffer stores these fields in this order:
 
 | Field                 | Limit (bytes) | Reference                                                     |
@@ -238,13 +242,7 @@ The capture buffer stores these fields in this order:
 | Signature algorithms  |        65,534 | RFC 8446 §4.2.3 (`supported_signature_algorithms<2..2^16-2>`) |
 | **Total**             |   **197,240** |                                                               |
 
-**Set the buffer too low and the JA4 can be wrong**, as HAProxy's
-`ssl_fc_*_bin()` functions would return truncated data to our Lua script. If a
-ClientHello lists more cipher suites than our buffer can hold, there'd be no
-room left for sig algorithms or extensions! You'd get extension count of `00`,
-and `JA4_c` would be `000000000000`.
-
-But if we set the buffer to the theoretical RFC limit, that would mean an extra
+If we set the buffer to the theoretical RFC limit, that would mean an extra
 197KB of memory per connection. This is impractical at scale (eg, 1M concurrent
 connections means an extra 197 GB of RAM).
 
@@ -298,7 +296,7 @@ information available to Lua scripts is the ***negotiated*** ALPN.
 
 This means the ALPN field of the JA4 fingerprint returned by `ja4.lua` may be
 wrong. This may not matter for your use-case, but if you're matching with a JA4
-fingerprint database then you may get discrepencies.
+fingerprint database then you may get discrepancies.
 
 HAProxy does expose the raw ALPNs advertised by clients when used in TCP mode
 *without* SSL termination. However, this is out-of-scope for `ja4.lua`, as
