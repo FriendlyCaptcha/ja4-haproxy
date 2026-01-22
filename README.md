@@ -302,8 +302,8 @@ other data required for JA4 fingerprinting (eg, extension list,
 supported_versions etc) is only available after SSL termination.
 
 > [!NOTE]
-> `ja4.lua` will work in either `mode http` and `mode tcp`, as long as the
-> HAProxy frontend does SSL termination.
+> `ja4.lua` works in either `mode http` or `mode tcp`, as long as the HAProxy
+> frontend terminates SSL.
 
 ## Error handling
 
