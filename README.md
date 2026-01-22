@@ -306,9 +306,20 @@ supported_versions etc) is only available after SSL termination.
 > [!NOTE]
 > `ja4.lua` will work in either `mode http` and `mode tcp`, as long as the
 > HAProxy frontend does SSL termination.
->
-> If you use `ja4.lua` in a frontend that doesn't terminate SSL, you'll get
-> this fingerprint for all requests: `t00i000000_000000000000_000000000000`.
+
+## Error handling
+
+If a Lua script panics for some reason, HAProxy will just carry on (ie, you
+shouldn't get a `HTTP 50x` error).
+
+Regardless, if somehow `ja4.lua` encounters a problem then it returns a
+fallback fingerprint (`t00i000000_000000000000_000000000000`) and logs a
+warning (`ja4.lua: fingerprint failed`). This means if you have downstream
+HAProxy rules that depend on `txn.ja4` being set, a script failure shouldn't
+cause a `HTTP 50x` error.
+
+If you use `ja4.lua` in a HAProxy frontend that doesn't terminate SSL
+(unsupported), this also results in the fallback fingerprint and a log warning.
 
 ## Testing
 
