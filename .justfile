@@ -1,5 +1,8 @@
 set shell := ["bash", "-c"]
 
+skip_http3 := if arch() == "aarch64" { "1" } else { "0" }
+export SKIP_HTTP3 := skip_http3
+
 [private]
 default: help
 

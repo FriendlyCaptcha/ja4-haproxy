@@ -142,7 +142,8 @@ function run_tests() {
     assert "curl: protocol is TCP"               "$(extract_ja4_protocol "$ja4")" "t"
 
     # QUIC is only supported in HTTP mode (requires HTTP multiplexing).
-    if [ "$mode" = "http" ]; then
+    # curl-http3 image is amd64-only.
+    if [ "$mode" = "http" ] && [ "${SKIP_HTTP3:-0}" != "1" ]; then
         ja4="$(curl_http3)"
         assert "curl: protocol is QUIC"          "$(extract_ja4_protocol "$ja4")" "q"
     fi

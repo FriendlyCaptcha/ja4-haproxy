@@ -1,7 +1,7 @@
 # -------------------------------------------------------------------------- #
 
 # https://hub.docker.com/_/haproxy/tags
-# 3.2.10-trixie (linux/amd64)
+# 3.2.10-trixie (multi-arch)
 x-haproxy: &haproxy
   image: haproxy@sha256:4a72e32dfd568951c0febdfa32a12c2d9de10491c34f2cf280f46d9db2635a42
   command: ["haproxy", "-f", "/etc/haproxy/haproxy.cfg"]
@@ -9,19 +9,19 @@ x-haproxy: &haproxy
     - OPENSSL_CONF=/openssl.cnf
 
 # https://hub.docker.com/r/curlimages/curl/tags
-# 8.18.0 (linux/amd64)
+# 8.18.0 (multi-arch)
 x-curl: &curl
   image: curlimages/curl@sha256:d94d07ba9e7d6de898b6d96c1a072f6f8266c687af78a74f380087a0addf5d17
 
 # https://github.com/macbre/curl-http3/pkgs/container/curl-http3
-# 8.17.0
+# 8.17.0 (amd64 only - no arm64 image available)
 x-curl-http3: &curl-http3
   image: ghcr.io/macbre/curl-http3@sha256:69405c4626512bb553ee426edd7a188c59d93344164516c67822a2ae1f26c444
 
 # https://mcr.microsoft.com/en-us/artifact/mar/playwright
-# v1.57.0-noble-amd64
+# v1.57.0-noble (multi-arch)
 x-playwright: &playwright
-  image: mcr.microsoft.com/playwright@sha256:8fb7af3bb488c51364d6554876a8eddf377736608327dbdf4177b4901faf7bc9
+  image: mcr.microsoft.com/playwright@sha256:3bed4b1a12f2338642f3d8cba28e291deef3c66bd4a964bbeb3e57bbff511dbd
 
 # -------------------------------------------------------------------------- #
 
