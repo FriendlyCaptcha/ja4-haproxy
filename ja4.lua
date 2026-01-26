@@ -204,9 +204,14 @@ local function _ja4(txn)
     local cipher_count = math.min(#ciphers, 99)
     local ext_count = math.min(extension_count, 99)
     -- String concatenation is faster than string.format in LuaJIT
-    local fingerprint_prefix = protocol .. version .. sni_char ..
-        (cipher_count < 10 and "0" or "") .. cipher_count ..
-        (ext_count < 10 and "0" or "") .. ext_count .. alpn
+    local fingerprint_prefix = protocol
+        .. version
+        .. sni_char
+        .. (cipher_count < 10 and "0" or "")
+        .. cipher_count
+        .. (ext_count < 10 and "0" or "")
+        .. ext_count
+        .. alpn
 
     ----------------------------------------------------
     -- Prepare JA4_b (truncated hash of cipher suites)
