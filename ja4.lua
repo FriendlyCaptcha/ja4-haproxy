@@ -200,15 +200,13 @@ local function _ja4(txn)
     -- One Lua gotcha is that 0 is truthy! HAProxy 3.1 or later can be told
     -- to return bools by setting `tune.lua.bool-sample-conversion normal`.
     -- We handle both cases.
-    local fingerprint_prefix = string.format(
-        "%s%s%s%02d%02d%s",
-        protocol,
-        version,
-        (has_sni == true or has_sni == 1) and "d" or "i",
-        math.min(#ciphers, 99),
-        math.min(extension_count, 99),
-        alpn
-    )
+    local sni_char = (has_sni == true or has_sni == 1) and "d" or "i"
+    local cipher_count = math.min(#ciphers, 99)
+    local ext_count = math.min(extension_count, 99)
+    -- String concatenation is faster than string.format in LuaJIT
+    local fingerprint_prefix = protocol .. version .. sni_char ..
+        (cipher_count < 10 and "0" or "") .. cipher_count ..
+        (ext_count < 10 and "0" or "") .. ext_count .. alpn
 
     ----------------------------------------------------
     -- Prepare JA4_b (truncated hash of cipher suites)
