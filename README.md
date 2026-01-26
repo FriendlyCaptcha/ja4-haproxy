@@ -325,6 +325,8 @@ Unit tests with `busted` aim to give coverage without being tightly coupled to
 the implementation. Integration tests run TLS clients (curl, Chromium, uTLS) to
 connect to haproxy containers and provide end-to-end validation.
 
+You will need to have `just` >=2.0.0 and `busted` installed.
+
 ```console
 $ just unit-test
 $ just integration-test-http
