@@ -69,6 +69,12 @@ local EXCLUDED_EXTENSIONS = {
     [16] = true, -- ALPN extension
 }
 
+-- Zero-padded 2-digit lookup for cipher/extension counts (0-99).
+local PAD2 = {}
+for i = 0, 99 do
+    PAD2[i] = string.format("%02d", i)
+end
+
 -- `txn` is like context for each TLS handshake. You get `txn.f` fetch methods
 -- that return connection data, and `txn.c` converter methods that transform.
 -- We pass `1` to some `txn.f` methods to enable GREASE filtering.
@@ -200,15 +206,12 @@ local function _ja4(txn)
     -- One Lua gotcha is that 0 is truthy! HAProxy 3.1 or later can be told
     -- to return bools by setting `tune.lua.bool-sample-conversion normal`.
     -- We handle both cases.
-    local fingerprint_prefix = string.format(
-        "%s%s%s%02d%02d%s",
-        protocol,
-        version,
-        (has_sni == true or has_sni == 1) and "d" or "i",
-        math.min(#ciphers, 99),
-        math.min(extension_count, 99),
-        alpn
-    )
+    local fingerprint_prefix = protocol
+        .. version
+        .. ((has_sni == true or has_sni == 1) and "d" or "i")
+        .. PAD2[math.min(#ciphers, 99)]
+        .. PAD2[math.min(extension_count, 99)]
+        .. alpn
 
     ----------------------------------------------------
     -- Prepare JA4_b (truncated hash of cipher suites)
