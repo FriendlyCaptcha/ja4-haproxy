@@ -93,7 +93,8 @@ Otherwise:
     - use those characters directly (eg, `h2` → `h2`)
 - If **either** byte is non-alphanumeric:
     - convert the entire ALPN value to a hex string
-    - take the first and last characters of that hex string (eg, `0xAB 0xCD` → `abcd` → `ad`)
+    - take the first and last characters of that hex string
+      (eg, `0xAB 0xCD` => `abcd` => `ad`)
 
 Examples:
 
@@ -132,6 +133,19 @@ Examples:
    - append *unsorted* sig algorithms as 4-char lowercase hex, comma-separated
 3. Compute SHA256 hash of the resulting string.
 4. Return the first 12 characters of the hash (lowercase).
+
+### Raw outputs
+
+```dosini
+# replace JA4_b and JA4_c with unhashed values
+JA4_r  = t13d0406h2_002f,0035,c02f,cca8_0005,000a,4469,ff01_0403,0804,0806,0601
+
+# replace JA4_b and JA4_c with hash of unsorted values including SNI/ALPN
+JA4_o  = t13d0406h2_d3d44e45f89a_ce448a0c7281
+
+# replace JA4_b and JA4_c with unhashed, unsorted values including SNI/ALPN
+JA4_ro = t13d0406h2_c02f,cca8,002f,0035_0000,ff01,000a,0010,0005,4469_0403,0804,0806,0601
+```
 
 </details>
 
@@ -175,6 +189,14 @@ To log them:
 http-request capture var(txn.ja4) len 36
 ```
 
+If you need the [raw outputs](#raw-outputs), pass `raw` as the first argument
+when loading the script:
+
+```haproxy
+# WARNING: This reduces throughput by at least 10%.
+lua-load-per-thread /etc/haproxy/ja4.lua raw
+```
+
 ### TCP mode
 
 <details>
@@ -205,22 +227,18 @@ frontend foo
 
 ### HAProxy capture buffer size
 
-`tune.ssl.capture-buffer-size` sets the max (per-connection) buffer for
-capturing client hello data. The default is `0` (disabled).
+`tune.ssl.capture-buffer-size` sets the max buffer per-connection for capturing
+client hello data. ***Set the buffer too low and JA4 can be wrong***. For
+example, if ciphers take up the whole buffer then there's no room left for
+extensions or sig algorithms! Extension count would be `00` and `JA4_c` would
+be `000000000000`.
 
-**Set the buffer too low and the JA4 can be wrong**, as HAProxy's
-`ssl_fc_*_bin()` functions would return truncated data to our Lua script. If a
-ClientHello lists more cipher suites than our buffer can hold, there'd be no
-room left for sig algorithms or extensions! You'd get extension count of `00`,
-and `JA4_c` would be `000000000000`.
+We recommend one of the following buffer sizes:
 
-- **336 bytes** is probably enough for any real-world client.
+- 336 bytes is probably enough for any real-world client.
     - 10M concurrent connections = extra ~3.3GB of RAM
-- **512 bytes** is probably enough for almost any misbehaving client.
+- 512 bytes is probably enough for almost any misbehaving client.
     - 10M concurrent connections = extra ~5.1GB of RAM
-
-If you go higher (likely unnecessary), there aren't any impacts on throughput
-or latency that I could see in benchmarks, so you're just limited by RAM.
 
 #### Capture buffer size analysis
 

@@ -52,9 +52,6 @@ function mock_txn.create(opts)
         },
 
         c = {
-            -- tracks inputs passed to digest() for test assertions
-            digest_calls = {},
-
             -- converts binary to hex string. hex("\x0a\xff") => "0aff"
             hex = function(_, binary)
                 if not binary then
@@ -63,11 +60,13 @@ function mock_txn.create(opts)
                 return bin_to_hex(binary)
             end,
 
-            -- dummy hash function
-            digest = function(self, data, _)
-                table.insert(self.digest_calls, data)
-                -- any 6+ bytes will do, as we only care about the input (not the hash output)
-                return "\x00\x01\x02\x03\x04\x05"
+            -- Mock HAProxy's c:digest() with openssl. Inputs are always
+            -- [0-9a-f,_] and are therefore shell-safe. Outputs raw binary.
+            digest = function(_, data, _)
+                local handle = assert(io.popen("printf '%s' '" .. data .. "' | openssl dgst -sha256 -binary"))
+                local result = assert(handle:read("*a"))
+                handle:close()
+                return result
             end,
 
             -- Converts binary to hex string with separator between groups.

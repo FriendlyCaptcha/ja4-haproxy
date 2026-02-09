@@ -123,8 +123,8 @@ describe("JA4 fingerprinting", function()
             })
             ja4(txn)
 
-            local extension_hash_input = txn.c.digest_calls[1]
-            assert.equal("0005,000a", extension_hash_input)
+            -- echo -n '0005,000a' | openssl dgst -sha256 -r | head -c12
+            assert.equal("t12i000200_000000000000_ecbe99380d04", txn.vars["txn.ja4"])
         end)
 
         it("includes underscore when both extensions and sigalgs are present", function()
@@ -134,8 +134,8 @@ describe("JA4 fingerprinting", function()
             })
             ja4(txn)
 
-            local extension_hash_input = txn.c.digest_calls[1]
-            assert.equal("0005,000a_0403,0503", extension_hash_input)
+            -- echo -n '0005,000a_0403,0503' | openssl dgst -sha256 -r | head -c12
+            assert.equal("t12i000200_000000000000_71e0d6e28c41", txn.vars["txn.ja4"])
         end)
 
         it("returns 000000000000 when only SNI and ALPN extensions present", function()
@@ -144,9 +144,8 @@ describe("JA4 fingerprinting", function()
                 sigalgs_bin = "\x04\x03\x05\x03", -- non-empty sig algorithms
             })
             ja4(txn)
-            local fp = txn.vars["txn.ja4"]
 
-            assert.equal("000000000000", fp:match("_([^_]+)$"))
+            assert.equal("t12i000200_000000000000_000000000000", txn.vars["txn.ja4"])
         end)
     end)
 

@@ -15,14 +15,18 @@ import (
 )
 
 func main() {
-	// Parse arguments: utls-client [--alpn <value>]... host:port
+	// Parse arguments: utls-client [--alpn <value>]... [--path <path>] host:port
 	var alpns []string
 	var host string
+	var path string = "/"
 	args := os.Args[1:]
 
 	for i := 0; i < len(args); i++ {
 		if args[i] == "--alpn" && i+1 < len(args) {
 			alpns = append(alpns, args[i+1])
+			i++
+		} else if args[i] == "--path" && i+1 < len(args) {
+			path = args[i+1]
 			i++
 		} else if strings.HasPrefix(args[i], "-") {
 			fmt.Fprintf(os.Stderr, "unknown flag: %s\n", args[i])
@@ -37,7 +41,7 @@ func main() {
 	}
 
 	if host == "" {
-		fmt.Fprintln(os.Stderr, "usage: utls-client [--alpn <value>]... host:port")
+		fmt.Fprintln(os.Stderr, "usage: utls-client [--alpn <value>]... [--path <path>] host:port")
 		os.Exit(1)
 	}
 
@@ -86,7 +90,7 @@ func main() {
 	}
 	defer tlsConn.Close()
 
-	fmt.Fprintf(tlsConn, "GET / HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n", serverName)
+	fmt.Fprintf(tlsConn, "GET %s HTTP/1.1\r\nHost: %s\r\nConnection: close\r\n\r\n", path, serverName)
 
 	reader := bufio.NewReader(tlsConn)
 	for {

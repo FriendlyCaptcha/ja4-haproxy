@@ -72,6 +72,24 @@ services:
       - ./fixtures/certs:/etc/haproxy/certs:ro,z
       - ./fixtures/openssl.cnf:/openssl.cnf:ro,z
 
+  # HAProxy in HTTP mode for testing raw outputs (ja4_r, ja4_o, ja4_ro).
+  haproxy-http-raw:
+    <<: *haproxy
+    volumes:
+      - ../../ja4.lua:/etc/haproxy/ja4.lua:ro,z
+      - ./fixtures/haproxy-http-raw.cfg:/etc/haproxy/haproxy.cfg:ro,z
+      - ./fixtures/certs:/etc/haproxy/certs:ro,z
+      - ./fixtures/openssl.cnf:/openssl.cnf:ro,z
+
+  # HAProxy in TCP mode for testing raw outputs (ja4_r, ja4_o, ja4_ro).
+  haproxy-tcp-raw:
+    <<: *haproxy
+    volumes:
+      - ../../ja4.lua:/etc/haproxy/ja4.lua:ro,z
+      - ./fixtures/haproxy-tcp-raw.cfg:/etc/haproxy/haproxy.cfg:ro,z
+      - ./fixtures/certs:/etc/haproxy/certs:ro,z
+      - ./fixtures/openssl.cnf:/openssl.cnf:ro,z
+
   # Make HTTP requests using curl.
   curl:
     <<: *curl

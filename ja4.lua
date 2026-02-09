@@ -75,6 +75,15 @@ for i = 0, 99 do
     PAD2[i] = string.format("%02d", i)
 end
 
+-- Compute optional fingerprint variants: ja4_r, ja4_o, ja4_ro
+local args = table.pack(...)
+local RAW_OUTPUTS = (args[1] == "raw")
+
+local function sha256_truncated(c, input)
+    -- lower() is necessary as txn.c:hex returns uppercase characters
+    return string.lower(string.sub(c:hex(c:digest(input, "sha256")), 1, 12))
+end
+
 -- `txn` is like context for each TLS handshake. You get `txn.f` fetch methods
 -- that return connection data, and `txn.c` converter methods that transform.
 -- We pass `1` to some `txn.f` methods to enable GREASE filtering.
@@ -149,39 +158,59 @@ local function _ja4(txn)
         alpn = first_char .. last_char
     end
 
-    --------------------------------------
-    -- Parse ciphers (sorted hex values)
-    --------------------------------------
+    ------------------
+    -- Parse ciphers
+    ------------------
     local ciphers = {}
+    local ciphers_orig
+    if RAW_OUTPUTS then
+        ciphers_orig = {}
+    end
     local cipher_bin = txn.f:ssl_fc_cipherlist_bin(1)
     if cipher_bin and #cipher_bin >= 2 then
+        local count = 0
         for i = 1, #cipher_bin - 1, 2 do
+            count = count + 1
             local value = string.unpack(">I2", cipher_bin, i)
-            ciphers[#ciphers + 1] = HEX_LOOKUP[value] or string.format("%04x", value)
+            local hex = HEX_LOOKUP[value] or string.format("%04x", value)
+            if RAW_OUTPUTS then
+                ciphers_orig[count] = hex
+            end
+            ciphers[count] = hex
         end
         table.sort(ciphers)
     end
 
-    -----------------------------------------------------------------
-    -- Parse extensions (sorted hex values, excluding SNI and ALPN)
-    -----------------------------------------------------------------
+    ---------------------
+    -- Parse extensions
+    ---------------------
     local extensions = {}
+    local extensions_orig
+    if RAW_OUTPUTS then
+        extensions_orig = {}
+    end
     local extension_count = 0
     local ext_bin = txn.f:ssl_fc_extlist_bin(1)
     if ext_bin and #ext_bin >= 2 then
+        local count = 0
         for i = 1, #ext_bin - 1, 2 do
-            local value = string.unpack(">I2", ext_bin, i)
             extension_count = extension_count + 1
+            local value = string.unpack(">I2", ext_bin, i)
+            local hex = HEX_LOOKUP[value] or string.format("%04x", value)
+            if RAW_OUTPUTS then
+                extensions_orig[extension_count] = hex
+            end
             if not EXCLUDED_EXTENSIONS[value] then
-                extensions[#extensions + 1] = HEX_LOOKUP[value] or string.format("%04x", value)
+                count = count + 1
+                extensions[count] = hex
             end
         end
         table.sort(extensions)
     end
 
-    ---------------------------------------------------------
-    -- Parse signature algorithms (preserve original order)
-    ---------------------------------------------------------
+    -------------------------------
+    -- Parse signature algorithms
+    -------------------------------
     local signature_algorithms = {}
     local sigalg_bin = txn.f:ssl_fc_sigalgs_bin(1)
     if sigalg_bin and #sigalg_bin >= 2 then
@@ -196,6 +225,11 @@ local function _ja4(txn)
     local cipher_list = table.concat(ciphers, ",")
     local extension_list = table.concat(extensions, ",")
     local signature_algorithm_list = table.concat(signature_algorithms, ",")
+    local cipher_list_orig, extension_list_orig
+    if RAW_OUTPUTS then
+        cipher_list_orig = table.concat(ciphers_orig, ",")
+        extension_list_orig = table.concat(extensions_orig, ",")
+    end
 
     -----------------------------------
     -- Prepare JA4_a (various fields)
@@ -220,8 +254,7 @@ local function _ja4(txn)
     if cipher_list == "" then
         cipher_hash = "000000000000"
     else
-        -- lower() is necessary as txn.c:hex returns uppercase characters
-        cipher_hash = string.lower(string.sub(txn.c:hex(txn.c:digest(cipher_list, "sha256")), 1, 12))
+        cipher_hash = sha256_truncated(txn.c, cipher_list)
     end
 
     --------------------------------------------------------------------
@@ -232,27 +265,69 @@ local function _ja4(txn)
         extension_hash = "000000000000"
     elseif signature_algorithm_list ~= "" then
         local hash_input = extension_list .. "_" .. signature_algorithm_list
-        extension_hash = string.lower(string.sub(txn.c:hex(txn.c:digest(hash_input, "sha256")), 1, 12))
+        extension_hash = sha256_truncated(txn.c, hash_input)
     else
-        extension_hash = string.lower(string.sub(txn.c:hex(txn.c:digest(extension_list, "sha256")), 1, 12))
+        extension_hash = sha256_truncated(txn.c, extension_list)
+    end
+
+    local cipher_hash_orig, ja4_c_r, ja4_c_o, ja4_c_ro
+    if RAW_OUTPUTS then
+        if cipher_list_orig == "" then
+            cipher_hash_orig = "000000000000"
+        else
+            cipher_hash_orig = sha256_truncated(txn.c, cipher_list_orig)
+        end
+
+        if extension_list_orig == "" then
+            ja4_c_o = "000000000000"
+        elseif signature_algorithm_list ~= "" then
+            local hash_input = extension_list_orig .. "_" .. signature_algorithm_list
+            ja4_c_o = sha256_truncated(txn.c, hash_input)
+        else
+            ja4_c_o = sha256_truncated(txn.c, extension_list_orig)
+        end
+
+        if extension_list == "" then
+            ja4_c_r = ""
+        elseif signature_algorithm_list ~= "" then
+            ja4_c_r = extension_list .. "_" .. signature_algorithm_list
+        else
+            ja4_c_r = extension_list
+        end
+
+        if extension_list_orig == "" then
+            ja4_c_ro = ""
+        elseif signature_algorithm_list ~= "" then
+            ja4_c_ro = extension_list_orig .. "_" .. signature_algorithm_list
+        else
+            ja4_c_ro = extension_list_orig
+        end
     end
 
     -------------------------------------
     -- Make accessible to haproxy rules
     -------------------------------------
     txn:set_var("txn.ja4", fingerprint_prefix .. "_" .. cipher_hash .. "_" .. extension_hash)
+    if RAW_OUTPUTS then
+        txn:set_var("txn.ja4_r", fingerprint_prefix .. "_" .. cipher_list .. "_" .. ja4_c_r)
+        txn:set_var("txn.ja4_o", fingerprint_prefix .. "_" .. cipher_hash_orig .. "_" .. ja4_c_o)
+        txn:set_var("txn.ja4_ro", fingerprint_prefix .. "_" .. cipher_list_orig .. "_" .. ja4_c_ro)
+    end
 end
 
--- Wrapper that catches errors during fingerprint computation. Without pcall,
--- an uncaught Lua error causes HAProxy to continue with var(txn.ja4) unset
--- (not a 50x response). We catch errors so the var is always set, preventing
--- failures in downstream rules that depend on it.
+-- Without pcall, an uncaught Lua error would leave txn vars unset. This can
+-- lead to HAProxy 50x errors if any downstream rules rely on vars being set.
 local function ja4(txn)
     local success, err = pcall(_ja4, txn)
     if not success then
         ---@diagnostic disable-next-line: redundant-parameter
         core.Warning("ja4.lua: fingerprint failed: " .. tostring(err))
         txn:set_var("txn.ja4", FALLBACK_FINGERPRINT)
+        if RAW_OUTPUTS then
+            txn:set_var("txn.ja4_r", FALLBACK_FINGERPRINT)
+            txn:set_var("txn.ja4_o", FALLBACK_FINGERPRINT)
+            txn:set_var("txn.ja4_ro", FALLBACK_FINGERPRINT)
+        end
     end
 end
 

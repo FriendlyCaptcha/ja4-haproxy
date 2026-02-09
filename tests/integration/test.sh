@@ -62,16 +62,19 @@ function req() {
 
 function get_ja4()                 { req "$JA4_PATTERN" "$@"; }
 function get_unfiltered()          { req "$HEX_PATTERN" "$@"; }
+function get_body()                { req '.+' "$@"; }
 
 function curl_default()            { get_ja4 curl -sfkm3 "https://${hostname_base}:8443/" "$@"; }
 function curl_http3()              { get_ja4 curl-http3 -sfkm3 --http3 "https://${hostname_base}:8443/"; }
 function curl_no_sni()             { get_ja4 curl -sfkm3 https://127.0.0.1:8443/ --connect-to "127.0.0.1:8443:${hostname_base}:8443"; }
+function curl_deny_on_error()      { get_ja4 curl -sfkm3 https://haproxy-deny-on-error:8443/; }
 function custom_alpn()             { get_ja4 utls-client --alpn "$3" "$2:8443"; }
 function custom_clienthello()      { get_ja4 utls-client "${hostname_base}:8443"; }
 function chromium()                { get_ja4 playwright "https://${hostname_base}:8443/"; }
 function chromium_raw_ciphers()    { get_unfiltered playwright "https://${hostname_base}:8443/unfiltered-ciphers"; }
 function chromium_raw_extensions() { get_unfiltered playwright "https://${hostname_base}:8443/unfiltered-extensions"; }
 function curl_supported_versions() { get_unfiltered curl -sfkm3 "https://${hostname_base}:8443/supported-versions" "$@"; }
+function utls_get()                { get_body utls-client --path "$1" "$hostname_raw:8443"; }
 
 function curl_max_ciphers() {
     get_ja4 curl -sfkm3 "https://${hostname_base}:8443/" --tlsv1 --ciphers $ALL_CIPHERS \
@@ -272,8 +275,45 @@ function run_tests() {
     # Error handling tests #
     # -------------------- #
 
-    ja4="$(get_ja4 curl -sfkm3 "https://haproxy-deny-on-error:8443/")"
+    ja4="$(curl_deny_on_error)"
     assert "pcall: txn.ja4 is set"               "$(extract_ja4_protocol "$ja4")" "t"
+}
+
+
+# ------------- #
+# Run raw tests #
+# ------------- #
+
+function run_raw_tests() {
+    local mode="$1"
+    local hostname_raw="$2"
+
+    stderr
+    stderr "[HAProxy $mode mode with raw fingerprints]"
+
+    # uTLS lets us control ciphers, extensions and sig algos in ClientHello,
+    # which means we can expect the fingerprint to be stable (including JA4_c).
+    ja4="$(utls_get /)"
+    assert "raw: ja4"                            "$ja4" "t13d1110h1_5e2a75874763_85e171cb3e44"
+
+    local expected_ja4_r="t13d1110h1"
+    expected_ja4_r+="_1301,1302,1303,c013,c014,c02b,c02c,c02f,c030,cca8,cca9"
+    expected_ja4_r+="_000a,000b,000d,0017,0023,002b,002d,0033"
+    expected_ja4_r+="_0403,0503,0603,0804,0805,0806"
+
+    ja4_r="$(utls_get /ja4_r)"
+    assert "raw: ja4_r"                          "$ja4_r" "$expected_ja4_r"
+
+    ja4_o="$(utls_get /ja4_o)"
+    assert "raw: ja4_o"                          "$ja4_o" "t13d1110h1_ef63962a5e2e_a510a1383d2d"
+
+    local expected_ja4_ro="t13d1110h1"
+    expected_ja4_ro+="_1301,1302,1303,c02b,c02f,c02c,c030,cca9,cca8,c013,c014"
+    expected_ja4_ro+="_0000,000a,000b,000d,0010,0017,0023,002b,002d,0033"
+    expected_ja4_ro+="_0403,0503,0603,0804,0805,0806"
+
+    ja4_ro="$(utls_get /ja4_ro)"
+    assert "raw: ja4_ro"                         "$ja4_ro" "$expected_ja4_ro"
 }
 
 
@@ -301,16 +341,19 @@ if [ ! -f "$PEM" ]; then
 fi
 
 docker compose build utls-client &>/dev/null
-docker compose up -d --no-build "haproxy-$MODE" "haproxy-$MODE-alpn" haproxy-deny-on-error 2>/dev/null
+docker compose up -d --no-build \
+    "haproxy-$MODE" "haproxy-$MODE-alpn" "haproxy-$MODE-raw" haproxy-deny-on-error 2>/dev/null
 
 wait_for_service "HAProxy (${MODE})"          "https://haproxy-$MODE:8443/"
 wait_for_service "HAProxy (${MODE}+ALPN)"     "https://haproxy-$MODE-alpn:8443/"
+wait_for_service "HAProxy (${MODE}+raw)"      "https://haproxy-$MODE-raw:8443/"
 wait_for_service "HAProxy (deny-on-error)"    "https://haproxy-deny-on-error:8443/"
 
 declare -i pass=0
 declare -i fail=0
 
 run_tests "$MODE" "haproxy-$MODE" "haproxy-$MODE-alpn"
+run_raw_tests "$MODE" "haproxy-$MODE-raw"
 
 stderr
 stderr "$pass passed, $fail failed"
