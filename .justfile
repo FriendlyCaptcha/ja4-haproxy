@@ -104,6 +104,7 @@ test: unit-test integration-test
 @benchmark \
   threads="8" iterations="50000" duration="30s" vus="50" verbose="0" skip_noop="0" skip_single="0" skip_multi="0": \
   gen-certs (gen-haproxy-bench threads)
+  rm -vf benchmarks/results/*.json
   cd benchmarks && \
     DEBUG='{{verbose}}' \
     THREADS='{{threads}}' \
