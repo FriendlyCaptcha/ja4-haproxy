@@ -319,25 +319,54 @@ cause a `HTTP 50x` error.
 If you use `ja4.lua` in a HAProxy frontend that doesn't terminate SSL
 (unsupported), this also results in the fallback fingerprint and a log warning.
 
-## Testing
+## Development
+
+### Testing
+
+<details>
+
+<summary>Unit tests and integration tests</summary>
+
+#### Unit tests
 
 Unit tests with `busted` aim to give coverage without being tightly coupled to
-the implementation. Integration tests run TLS clients (curl, Chromium, uTLS) to
-connect to haproxy containers and provide end-to-end validation.
+the implementation.
+
+Requirements:
+
+- `just >= 1.46.0`
+- `busted >= 2.3.0`
+
+Run test:
 
 ```console
 $ just unit-test
-$ just integration-test-http
-$ just integration-test-tcp
 ```
 
-## Benchmarks
+#### Integration tests
+
+Integration tests run TLS clients (curl, Chromium, uTLS) to
+connect to haproxy containers and provide end-to-end validation.
+
+Requirements:
+
+- `docker`
+
+Run test:
+
+```console
+$ just integration-test
+```
+
+</details>
+
+### Benchmarks
 
 <details>
 
 <summary>Throughput and latency benchmarks</summary>
 
-### Running the benchmarks
+#### Running the benchmarks
 
 ```console
 $ just benchmark
@@ -345,7 +374,7 @@ $ just benchmark
 
 See `just help` for details on benchmarking options (like thread count).
 
-### Methodology
+#### Methodology
 
 We benchmark 3 scenarios under 2 threading modes (6 haproxy configs total):
 
@@ -365,7 +394,13 @@ For each of the 6 configs:
 1. Throughput test: send requests as fast as possible (measure reqs/sec).
 2. Latency test: fixed arrival rate to measure percentiles without saturation.
 
-### Results
+Benchmark rig:
+
+- Fedora Linux 42
+- AMD Ryzen 9 9900X 12-Core Processor
+- 2 * 32GiB DDR5 6000 MT/s
+
+#### Results
 
 When single-threaded:
 
@@ -384,9 +419,9 @@ SINGLE-THREAD BENCHMARK
 
 Test         reqs/sec    % baseline   avg (ms)   p95 (ms)   p99 (ms)
 --------------------------------------------------------------------
-Baseline       138411           100       0.06       0.08       0.13
-Lua (noop)     110367            79       0.08       0.12       0.18
-JA4             55541            40       0.13       0.22       0.30
+Baseline       139649           100       0.07       0.08       0.13
+Lua (noop)     112790            80       0.09       0.13       0.19
+JA4             56853            40       0.12       0.22       0.30
 
 --------------------------------------------------------------------
 MULTI-THREAD BENCHMARK (8 threads)
@@ -394,9 +429,7 @@ MULTI-THREAD BENCHMARK (8 threads)
 
 Test         reqs/sec    % baseline   avg (ms)   p95 (ms)   p99 (ms)
 --------------------------------------------------------------------
-Baseline       254742           100       0.06       0.08       0.13
-Lua (noop)     238209            94       0.07       0.12       0.20
-JA4            202832            79       0.09       0.16       0.35
+Baseline       259585           100       0.06       0.08       0.13
+Lua (noop)     252008            97       0.08       0.14       0.26
+JA4            209225            80       0.10       0.17       0.37
 ```
-
-</details>
