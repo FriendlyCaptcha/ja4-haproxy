@@ -137,7 +137,7 @@ Examples:
 
 ## Usage
 
-1. Install HAProxy 3.2 or later.
+1. Install HAProxy 3.2 or later (built with Lua 5.4 or later).
 2. Install `ja4.lua` to `/etc/haproxy/ja4.lua` (or somewhere else).
 3. Put something like this in your `haproxy.cfg`:
 

@@ -55,7 +55,7 @@ jobs:
           sudo luarocks --lua-version=5.4 install busted
           sudo luarocks --lua-version=5.4 install luacov
       - name: Run unit tests with coverage
-        run: busted --coverage --lua=/usr/bin/lua5.4 tests/spec
+        run: busted --coverage tests/spec
       - name: Generate coverage report
         run: luacov
       - name: Extract coverage percentage

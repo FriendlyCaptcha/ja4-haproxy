@@ -1,3 +1,5 @@
+assert(_VERSION == "Lua 5.4", "Lua 5.4 required, got " .. _VERSION)
+
 return {
     default = {
         ROOT = {"tests"},
