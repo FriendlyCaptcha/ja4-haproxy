@@ -74,8 +74,8 @@ help:
 @format:
   stylua ja4.lua tests/
 
-unit-test:
-  busted tests/spec
+unit-test *args:
+  busted {{args}} tests/spec
 
 coverage:
   rm -f luacov.stats.out luacov.report.out
