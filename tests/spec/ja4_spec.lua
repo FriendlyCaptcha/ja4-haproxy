@@ -273,7 +273,7 @@ describe("JA4 fingerprinting", function()
             ja4(txn)
             local fp = txn.vars["txn.ja4"]
 
-            assert.equal("t00i0000_000000000000_000000000000", fp)
+            assert.equal("t00i000000_000000000000_000000000000", fp)
         end)
 
         it("sets fallback fingerprint when ssl_fc_cipherlist_bin errors", function()
@@ -281,7 +281,7 @@ describe("JA4 fingerprinting", function()
             ja4(txn)
             local fp = txn.vars["txn.ja4"]
 
-            assert.equal("t00i0000_000000000000_000000000000", fp)
+            assert.equal("t00i000000_000000000000_000000000000", fp)
         end)
 
         it("sets fallback fingerprint when digest converter errors", function()
@@ -289,7 +289,7 @@ describe("JA4 fingerprinting", function()
             ja4(txn)
             local fp = txn.vars["txn.ja4"]
 
-            assert.equal("t00i0000_000000000000_000000000000", fp)
+            assert.equal("t00i000000_000000000000_000000000000", fp)
         end)
     end)
 end)

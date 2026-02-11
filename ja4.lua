@@ -5,7 +5,7 @@
 -- See https://github.com/FoxIO-LLC/ja4 for algorithm specification
 
 -- Fallback fingerprint used when an error occurs during computation.
-local FALLBACK_FINGERPRINT = "t00i0000_000000000000_000000000000"
+local FALLBACK_FINGERPRINT = "t00i000000_000000000000_000000000000"
 
 -- Lookup table for IANA TLS params. Computed once on load (not every request).
 -- Benchmarks showed it improved throughput in multi-threaded workloads 7-10%.
