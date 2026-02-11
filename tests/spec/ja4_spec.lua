@@ -214,6 +214,14 @@ describe("JA4 fingerprinting", function()
 
             assert.equal("xx", fp:sub(9, 10))
         end)
+
+        it("returns '09' for single non-alnum byte 0x09", function()
+            local txn = mock_txn.create({ alpn = "\x09" })
+            ja4(txn)
+            local fp = txn.vars["txn.ja4"]
+
+            assert.equal("09", fp:sub(9, 10))
+        end)
     end)
 
     describe("SNI detection", function()

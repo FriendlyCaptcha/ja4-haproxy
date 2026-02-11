@@ -143,8 +143,8 @@ local function _ja4(txn)
         local alnum1 = (b1 >= 48 and b1 <= 57) or (b1 >= 65 and b1 <= 90) or (b1 >= 97 and b1 <= 122)
         local alnum2 = (b2 >= 48 and b2 <= 57) or (b2 >= 65 and b2 <= 90) or (b2 >= 97 and b2 <= 122)
         if not alnum1 or not alnum2 then
-            first_char = string.sub(string.format("%x", b1), 1, 1)
-            last_char = string.sub(string.format("%x", b2), -1)
+            first_char = string.sub(string.format("%02x", b1), 1, 1)
+            last_char = string.sub(string.format("%02x", b2), -1)
         end
         alpn = first_char .. last_char
     end
