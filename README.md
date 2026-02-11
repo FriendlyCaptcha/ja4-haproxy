@@ -5,9 +5,6 @@
 
 A Lua script for HAProxy 3.2+ that generates JA4 TLS client fingerprints.
 
-Includes unit tests (`busted`), integration tests (`docker`), and benchmarks
-(`k6`) for spec-compliance and performance validation.
-
 ## What is a JA4 fingerprint?
 
 A JA4 fingerprint is a 36-char string that identifies a TLS client based on
@@ -189,11 +186,11 @@ To log them:
 http-request capture var(txn.ja4) len 36
 ```
 
-If you need the [raw outputs](#raw-outputs), pass `raw` as the first argument
-when loading the script:
+If you need the raw outputs (see [JA4 specification](#ja4-specification)), pass
+`raw` as the first argument when loading the script:
 
 ```haproxy
-# WARNING: This reduces throughput by at least 10%.
+# WARNING: This reduces throughput by ~10%.
 lua-load-per-thread /etc/haproxy/ja4.lua raw
 ```
 
@@ -347,9 +344,6 @@ If you use `ja4.lua` in a HAProxy frontend that doesn't terminate SSL
 
 #### Unit tests
 
-Unit tests with `busted` aim to give coverage without being tightly coupled to
-the implementation.
-
 Requirements:
 
 - `just >= 1.46.0`
@@ -363,8 +357,8 @@ $ just unit-test
 
 #### Integration tests
 
-Integration tests run TLS clients (curl, Chromium, uTLS) to
-connect to haproxy containers and provide end-to-end validation.
+Integration tests run TLS clients (curl, Chromium, uTLS) to connect to haproxy
+containers.
 
 Requirements:
 
@@ -394,13 +388,14 @@ See `just help` for details on benchmarking options (like thread count).
 
 #### Methodology
 
-We benchmark 3 scenarios under 2 threading modes (6 haproxy configs total):
+We benchmark 4 scenarios under 2 threading modes (8 haproxy configs total):
 
 | Scenario       | Description                                    |
 | -------------- | ---------------------------------------------- |
 | **Baseline**   | No Lua                                         |
 | **Lua (noop)** | Load a noop Lua script (measures Lua overhead) |
 | **JA4**        | Load our `ja4.lua` script                      |
+| **JA4 (raw)**  | Load our `ja4.lua` script with `raw` argument  |
 
 | Threading      | Threads      | Lua directive         |
 | -------------- | ------------ | --------------------- |
@@ -437,9 +432,10 @@ SINGLE-THREAD BENCHMARK
 
 Test         reqs/sec    % baseline   avg (ms)   p95 (ms)   p99 (ms)
 --------------------------------------------------------------------
-Baseline       139649           100       0.07       0.08       0.13
-Lua (noop)     112790            80       0.09       0.13       0.19
-JA4             56853            40       0.12       0.22       0.30
+Baseline       143450           100       0.06       0.08       0.12
+Lua (noop)     112640            78       0.08       0.12       0.17
+JA4             55922            38       0.13       0.23       0.32
+JA4 (raw)       46160            32       0.15       0.27       0.36
 
 --------------------------------------------------------------------
 MULTI-THREAD BENCHMARK (8 threads)
@@ -447,7 +443,8 @@ MULTI-THREAD BENCHMARK (8 threads)
 
 Test         reqs/sec    % baseline   avg (ms)   p95 (ms)   p99 (ms)
 --------------------------------------------------------------------
-Baseline       259585           100       0.06       0.08       0.13
-Lua (noop)     252008            97       0.08       0.14       0.26
-JA4            209225            80       0.10       0.17       0.37
+Baseline       262114           100       0.06       0.08       0.12
+Lua (noop)     246956            94       0.06       0.11       0.19
+JA4            207187            79       0.10       0.17       0.37
+JA4 (raw)      186746            71       0.10       0.19       0.38
 ```

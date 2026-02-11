@@ -60,6 +60,20 @@ services:
       - ./configs/haproxy-ja4-mt.cfg:/etc/haproxy/haproxy.cfg:ro,z
       - ./certs:/etc/haproxy/certs:ro,z
 
+  haproxy-ja4-raw:
+    <<: *haproxy
+    volumes:
+      - ../ja4.lua:/etc/haproxy/ja4.lua:ro,z
+      - ./configs/haproxy-ja4-raw.cfg:/etc/haproxy/haproxy.cfg:ro,z
+      - ./certs:/etc/haproxy/certs:ro,z
+
+  haproxy-ja4-raw-mt:
+    <<: *haproxy
+    volumes:
+      - ../ja4.lua:/etc/haproxy/ja4.lua:ro,z
+      - ./configs/haproxy-ja4-raw-mt.cfg:/etc/haproxy/haproxy.cfg:ro,z
+      - ./certs:/etc/haproxy/certs:ro,z
+
   curl:
     <<: *curl
     entrypoint: ["curl"]

@@ -51,6 +51,7 @@ help:
     --skip-noop       Skip the Lua noop benchmark
     --skip-single     Skip the single-threaded benchmark
     --skip-multi      Skip the multi-threaded benchmark
+    --skip-raw        Skip the JA4 raw benchmark
 
   EOF
 
@@ -101,8 +102,9 @@ test: unit-test integration-test
 [arg("skip_noop", long="skip-noop", value="1")]
 [arg("skip_single", long="skip-single", value="1")]
 [arg("skip_multi", long="skip-multi", value="1")]
+[arg("skip_raw", long="skip-raw", value="1")]
 @benchmark \
-  threads="8" iterations="50000" duration="30s" vus="50" verbose="0" skip_noop="0" skip_single="0" skip_multi="0": \
+  threads="8" iterations="50000" duration="30s" vus="50" verbose="0" skip_noop="0" skip_single="0" skip_multi="0" skip_raw="0": \
   gen-certs (gen-haproxy-bench threads)
   rm -vf benchmarks/results/*.json
   cd benchmarks && \
@@ -114,6 +116,7 @@ test: unit-test integration-test
     SKIP_NOOP='{{skip_noop}}' \
     SKIP_SINGLE='{{skip_single}}' \
     SKIP_MULTI='{{skip_multi}}' \
+    SKIP_RAW='{{skip_raw}}' \
     ./run.sh
 
 @iana-update:

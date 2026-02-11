@@ -16,6 +16,7 @@ declare -r LATENCY_DURATION="${LATENCY_DURATION:-30s}"
 declare -i SKIP_NOOP="${SKIP_NOOP:-0}"
 declare -i SKIP_SINGLE="${SKIP_SINGLE:-0}"
 declare -i SKIP_MULTI="${SKIP_MULTI:-0}"
+declare -i SKIP_RAW="${SKIP_RAW:-0}"
 declare -i THROUGHPUT_VUS="${THROUGHPUT_VUS:-50}"
 
 declare -r RED=$'\033[31m'
@@ -113,6 +114,7 @@ function run_benchmark() {
     local throughput_b latency_b
     local throughput_n latency_n
     local throughput_j latency_j
+    local throughput_r latency_r
     local rps_b arrival_rate min_vus max_vus
 
     local mode="$1" suffix=""
@@ -121,9 +123,11 @@ function run_benchmark() {
     throughput_b="$(result_file "$mode" throughput baseline)"
     throughput_n="$(result_file "$mode" throughput noop)"
     throughput_j="$(result_file "$mode" throughput ja4)"
+    throughput_r="$(result_file "$mode" throughput raw)"
     latency_b="$(result_file "$mode" latency baseline)"
     latency_n="$(result_file "$mode" latency noop)"
     latency_j="$(result_file "$mode" latency ja4)"
+    latency_r="$(result_file "$mode" latency raw)"
 
     # Baseline
     run_quiet docker compose up -d "haproxy-baseline$suffix"
@@ -163,6 +167,19 @@ function run_benchmark() {
         -e TEST_TYPE=latency -e ARRIVAL_RATE="$arrival_rate" \
         -e PREALLOCATED_VUS="$min_vus" -e MAX_VUS="$max_vus"
     run_quiet docker compose stop "haproxy-ja4$suffix"
+
+    # JA4 (raw)
+    if [ "$SKIP_RAW" -eq 0 ]; then
+        sleep 5
+        run_quiet docker compose up -d "haproxy-ja4-raw$suffix"
+        wait_for_service "HAProxy ja4-raw$suffix" "https://haproxy-ja4-raw$suffix:8443/"
+        run_warmup "https://haproxy-ja4-raw$suffix:8443/"
+        run_k6 "https://haproxy-ja4-raw$suffix:8443/" "$throughput_r" -e TEST_TYPE=throughput -e THROUGHPUT_VUS="$THROUGHPUT_VUS"
+        run_k6 "https://haproxy-ja4-raw$suffix:8443/" "$latency_r" \
+            -e TEST_TYPE=latency -e ARRIVAL_RATE="$arrival_rate" \
+            -e PREALLOCATED_VUS="$min_vus" -e MAX_VUS="$max_vus"
+        run_quiet docker compose stop "haproxy-ja4-raw$suffix"
+    fi
 }
 
 [ "$SKIP_SINGLE" -eq 0 ] && run_benchmark single
@@ -181,14 +198,17 @@ function print_summary() {
     local throughput_b rps_b latency_b avg_b p95_b p99_b
     local throughput_j rps_j latency_j avg_j p95_j p99_j
     local throughput_n="-" rps_n="-" latency_n="-" avg_n="-" p95_n="-" p99_n="-" rps_n_pct="-"
+    local throughput_r rps_r="-" latency_r avg_r="-" p95_r="-" p99_r="-" rps_r_pct="-"
     local rps_j_pct
 
     throughput_b="$(result_file "$mode" throughput baseline)"
     throughput_j="$(result_file "$mode" throughput ja4)"
     throughput_n="$(result_file "$mode" throughput noop)"
+    throughput_r="$(result_file "$mode" throughput raw)"
     latency_b="$(result_file "$mode" latency baseline)"
     latency_j="$(result_file "$mode" latency ja4)"
     latency_n="$(result_file "$mode" latency noop)"
+    latency_r="$(result_file "$mode" latency raw)"
 
     # Read throughput metrics.
     rps_b="$(printf '%.0f' "$(jq '.metrics.http_reqs.values.rate' "$throughput_b")")"
@@ -214,6 +234,15 @@ function print_summary() {
         p99_n="$(fmt_ms "$(jq '.metrics.http_req_duration.values["p(99)"]' "$latency_n")")"
     fi
 
+    # Read raw metrics if not skipped.
+    if [ "$SKIP_RAW" -eq 0 ]; then
+        rps_r="$(printf '%.0f' "$(jq '.metrics.http_reqs.values.rate' "$throughput_r")")"
+        rps_r_pct="$(echo "scale=0; $rps_r * 100 / $rps_b" | bc)"
+        avg_r="$(fmt_ms "$(jq '.metrics.http_req_duration.values.avg' "$latency_r")")"
+        p95_r="$(fmt_ms "$(jq '.metrics.http_req_duration.values["p(95)"]' "$latency_r")")"
+        p99_r="$(fmt_ms "$(jq '.metrics.http_req_duration.values["p(99)"]' "$latency_r")")"
+    fi
+
     cat << EOF >&2
 
 ${GREEN}--------------------------------------------------------------------
@@ -227,6 +256,7 @@ EOF
     print_row  "Baseline"    "$rps_b"    "100"         "$avg_b"    "$p95_b"    "$p99_b"
     print_row  "Lua (noop)"  "$rps_n"    "$rps_n_pct"  "$avg_n"    "$p95_n"    "$p99_n"
     print_row  "JA4"         "$rps_j"    "$rps_j_pct"  "$avg_j"    "$p95_j"    "$p99_j"
+    print_row  "JA4 (raw)"   "$rps_r"    "$rps_r_pct"  "$avg_r"    "$p95_r"    "$p99_r"
 }
 
 if [ "$SKIP_SINGLE" -eq 0 ]; then

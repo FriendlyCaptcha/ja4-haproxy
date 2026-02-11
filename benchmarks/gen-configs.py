@@ -44,6 +44,18 @@ GLOBAL_JA4_MT = """\
     lua-load-per-thread /etc/haproxy/ja4.lua
 """
 
+GLOBAL_JA4_RAW = """\
+    tune.ssl.capture-buffer-size 512
+    tune.lua.bool-sample-conversion normal
+    lua-load /etc/haproxy/ja4.lua raw
+"""
+
+GLOBAL_JA4_RAW_MT = """\
+    tune.ssl.capture-buffer-size 512
+    tune.lua.bool-sample-conversion normal
+    lua-load-per-thread /etc/haproxy/ja4.lua raw
+"""
+
 FRONTEND_LUA = """\
     http-request lua.noop
 """
@@ -65,6 +77,8 @@ def main():
         ("haproxy-mt.cfg", args.threads, "", ""),
         ("haproxy-lua-mt.cfg", args.threads, GLOBAL_LUA_MT, FRONTEND_LUA),
         ("haproxy-ja4-mt.cfg", args.threads, GLOBAL_JA4_MT, FRONTEND_JA4),
+        ("haproxy-ja4-raw.cfg", 1, GLOBAL_JA4_RAW, FRONTEND_JA4),
+        ("haproxy-ja4-raw-mt.cfg", args.threads, GLOBAL_JA4_RAW_MT, FRONTEND_JA4),
     ]
 
     CONFIGS_DIR.mkdir(exist_ok=True)
