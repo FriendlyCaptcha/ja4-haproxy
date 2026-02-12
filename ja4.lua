@@ -162,10 +162,7 @@ local function _ja4(txn)
     -- Parse ciphers
     ------------------
     local ciphers = {}
-    local ciphers_orig
-    if RAW_OUTPUTS then
-        ciphers_orig = {}
-    end
+    local cipher_list_orig = ""
     local cipher_bin = txn.f:ssl_fc_cipherlist_bin(1)
     if cipher_bin and #cipher_bin >= 2 then
         local count = 0
@@ -173,10 +170,10 @@ local function _ja4(txn)
             count = count + 1
             local value = string.unpack(">I2", cipher_bin, i)
             local hex = HEX_LOOKUP[value] or string.format("%04x", value)
-            if RAW_OUTPUTS then
-                ciphers_orig[count] = hex
-            end
             ciphers[count] = hex
+        end
+        if RAW_OUTPUTS then
+            cipher_list_orig = table.concat(ciphers, ",")
         end
         table.sort(ciphers)
     end
@@ -225,9 +222,8 @@ local function _ja4(txn)
     local cipher_list = table.concat(ciphers, ",")
     local extension_list = table.concat(extensions, ",")
     local signature_algorithm_list = table.concat(signature_algorithms, ",")
-    local cipher_list_orig, extension_list_orig
+    local extension_list_orig
     if RAW_OUTPUTS then
-        cipher_list_orig = table.concat(ciphers_orig, ",")
         extension_list_orig = table.concat(extensions_orig, ",")
     end
 
@@ -280,10 +276,12 @@ local function _ja4(txn)
 
         if extension_list_orig == "" then
             ja4_c_o = "000000000000"
+            ja4_c_ro = ""
         elseif signature_algorithm_list ~= "" then
-            local hash_input = extension_list_orig .. "_" .. signature_algorithm_list
-            ja4_c_o = sha256_truncated(txn.c, hash_input)
+            ja4_c_ro = extension_list_orig .. "_" .. signature_algorithm_list
+            ja4_c_o = sha256_truncated(txn.c, ja4_c_ro)
         else
+            ja4_c_ro = extension_list_orig
             ja4_c_o = sha256_truncated(txn.c, extension_list_orig)
         end
 
@@ -293,14 +291,6 @@ local function _ja4(txn)
             ja4_c_r = extension_list .. "_" .. signature_algorithm_list
         else
             ja4_c_r = extension_list
-        end
-
-        if extension_list_orig == "" then
-            ja4_c_ro = ""
-        elseif signature_algorithm_list ~= "" then
-            ja4_c_ro = extension_list_orig .. "_" .. signature_algorithm_list
-        else
-            ja4_c_ro = extension_list_orig
         end
     end
 
