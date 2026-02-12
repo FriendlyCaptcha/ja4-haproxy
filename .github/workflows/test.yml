@@ -6,17 +6,7 @@ permissions:
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - '**.md'
-      - '**/.gitignore'
-      - 'LICENSE'
-      - 'benchmarks/**'
   pull_request:
-    paths-ignore:
-      - '**.md'
-      - '**/.gitignore'
-      - 'LICENSE'
-      - 'benchmarks/**'
   workflow_dispatch:
 
 jobs:
