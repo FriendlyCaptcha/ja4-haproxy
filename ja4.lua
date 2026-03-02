@@ -198,7 +198,16 @@ local function pack_cache_string(value)
     return string.pack(">I4", #value) .. value
 end
 
-local function make_cache_key(protocol_id, has_sni, http_version, supported_versions, alpn_value, cipher_bin, ext_bin, sigalg_bin)
+local function make_cache_key(
+    protocol_id,
+    has_sni,
+    http_version,
+    supported_versions,
+    alpn_value,
+    cipher_bin,
+    ext_bin,
+    sigalg_bin
+)
     return table.concat({
         tostring(protocol_id or -1),
         "|",
@@ -237,7 +246,16 @@ local function _ja4(txn)
 
     local cache_key
     if CACHE_ENABLED then
-        cache_key = make_cache_key(protocol_id, has_sni, http_version, supported_versions, alpn_value, cipher_bin, ext_bin, sigalg_bin)
+        cache_key = make_cache_key(
+            protocol_id,
+            has_sni,
+            http_version,
+            supported_versions,
+            alpn_value,
+            cipher_bin,
+            ext_bin,
+            sigalg_bin
+        )
         local cached = cache_get(cache_key)
         if cached then
             txn:set_var("txn.ja4", cached.ja4)
