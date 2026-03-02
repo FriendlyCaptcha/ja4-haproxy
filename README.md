@@ -194,6 +194,23 @@ If you need the raw outputs (see [JA4 specification](#ja4-specification)), pass
 lua-load-per-thread /etc/haproxy/ja4.lua raw
 ```
 
+`ja4.lua` also supports an optional cache size argument (number of entries):
+
+```haproxy
+# 8192-entry LRU cache per thread
+lua-load-per-thread /etc/haproxy/ja4.lua 8192
+
+# raw mode + 8192-entry LRU cache per thread
+lua-load-per-thread /etc/haproxy/ja4.lua raw 8192
+```
+
+Notes:
+
+- Default cache size is `4096` entries.
+- Set cache size to `0` to disable caching.
+- Cache key is the exact TLS input used to compute JA4, so identical input reuses output.
+- With `lua-load-per-thread`, caches are **not shared across threads** (one cache per HAProxy thread).
+
 ### TCP mode
 
 <details>

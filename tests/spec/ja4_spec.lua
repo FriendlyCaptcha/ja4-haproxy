@@ -270,6 +270,66 @@ describe("JA4 fingerprinting", function()
         end)
     end)
 
+    describe("cache", function()
+        it("reuses result for identical input", function()
+            local digest_calls = 0
+            local txn = mock_txn.create({
+                cipherlist_bin = "\x00\x2f\x00\x35",
+                extlist_bin = "\x00\x05\x00\x0a",
+                sigalgs_bin = "\x04\x03\x05\x03",
+                has_sni = true,
+                alpn = "h2",
+            })
+
+            local digest = txn.c.digest
+            txn.c.digest = function(self, data, algorithm)
+                digest_calls = digest_calls + 1
+                return digest(self, data, algorithm)
+            end
+
+            ja4(txn)
+            assert.equal(2, digest_calls)
+
+            ja4(txn)
+            assert.equal(2, digest_calls)
+        end)
+
+        it("does not reuse result when input changes", function()
+            local digest_calls = 0
+            local digest
+
+            local txn1 = mock_txn.create({
+                cipherlist_bin = "\x13\x01\x13\x02",
+                extlist_bin = "\x44\x69\xff\x01",
+                sigalgs_bin = "\x08\x04\x08\x05",
+                has_sni = true,
+                alpn = "aa",
+            })
+            digest = txn1.c.digest
+            txn1.c.digest = function(self, data, algorithm)
+                digest_calls = digest_calls + 1
+                return digest(self, data, algorithm)
+            end
+            ja4(txn1)
+
+            local txn2 = mock_txn.create({
+                cipherlist_bin = "\x13\x01\x13\x02",
+                extlist_bin = "\x44\x69\xff\x01",
+                sigalgs_bin = "\x08\x04\x08\x05",
+                has_sni = true,
+                alpn = "ab",
+            })
+            digest = txn2.c.digest
+            txn2.c.digest = function(self, data, algorithm)
+                digest_calls = digest_calls + 1
+                return digest(self, data, algorithm)
+            end
+            ja4(txn2)
+
+            assert.equal(4, digest_calls)
+        end)
+    end)
+
     -- HAProxy catches Lua errors and continues processing (returns ACT_RET_CONT),
     -- so errors don't cause HTTP 500 responses unless a subsequent rule depends on
     -- any output vars being non-nil. In our case, we ensure that output vars are

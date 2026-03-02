@@ -81,7 +81,146 @@ end
 
 -- Compute optional fingerprint variants: ja4_r, ja4_o, ja4_ro
 local args = table.pack(...)
-local RAW_OUTPUTS = (args[1] == "raw")
+local RAW_OUTPUTS = false
+local CACHE_CAPACITY = 4096
+
+for i = 1, args.n do
+    local arg = args[i]
+    if arg == "raw" then
+        RAW_OUTPUTS = true
+    else
+        local n = tonumber(arg)
+        if n then
+            CACHE_CAPACITY = math.max(0, math.floor(n))
+        end
+    end
+end
+
+local CACHE_ENABLED = CACHE_CAPACITY > 0
+
+-- Per-thread LRU cache. With `lua-load-per-thread`, each HAProxy thread gets
+-- its own Lua VM and therefore its own cache instance.
+--
+-- LRU shape (doubly-linked list + hash table):
+--
+--   CACHE[key] -> node { key, value, prev, next }
+--
+--   CACHE_HEAD (most recently used)                    CACHE_TAIL (least recently used)
+--              |                                                          |
+--              v                                                          v
+--         [ MRU ] <-> [ ... ] <-> [ ... ] <-> [ LRU ]
+--
+-- Access flow:
+--   1) cache_get(key): node exists -> move node to head (MRU)
+--   2) cache_put(new): insert node at head
+--   3) if size > capacity: evict tail node (LRU)
+--
+-- This gives O(1) average lookup/update/eviction and favors repeated
+-- handshakes from similar clients.
+local CACHE = {}
+local CACHE_HEAD = nil
+local CACHE_TAIL = nil
+local CACHE_SIZE = 0
+
+local function lru_detach(node)
+    if node.prev then
+        node.prev.next = node.next
+    else
+        CACHE_HEAD = node.next
+    end
+
+    if node.next then
+        node.next.prev = node.prev
+    else
+        CACHE_TAIL = node.prev
+    end
+
+    node.prev = nil
+    node.next = nil
+end
+
+local function lru_insert_head(node)
+    node.prev = nil
+    node.next = CACHE_HEAD
+
+    if CACHE_HEAD then
+        CACHE_HEAD.prev = node
+    else
+        CACHE_TAIL = node
+    end
+
+    CACHE_HEAD = node
+end
+
+local function cache_get(key)
+    local node = CACHE[key]
+    if not node then
+        return nil
+    end
+
+    if node ~= CACHE_HEAD then
+        lru_detach(node)
+        lru_insert_head(node)
+    end
+
+    return node.value
+end
+
+local function cache_put(key, value)
+    local existing = CACHE[key]
+    if existing then
+        existing.value = value
+        if existing ~= CACHE_HEAD then
+            lru_detach(existing)
+            lru_insert_head(existing)
+        end
+        return
+    end
+
+    local node = { key = key, value = value }
+    CACHE[key] = node
+    lru_insert_head(node)
+    CACHE_SIZE = CACHE_SIZE + 1
+
+    if CACHE_SIZE > CACHE_CAPACITY and CACHE_TAIL then
+        local evicted = CACHE_TAIL
+        lru_detach(evicted)
+        CACHE[evicted.key] = nil
+        CACHE_SIZE = CACHE_SIZE - 1
+    end
+end
+
+local function pack_cache_string(value)
+    if value == nil then
+        return string.pack(">I4", 0xFFFFFFFF)
+    end
+
+    return string.pack(">I4", #value) .. value
+end
+
+local function make_cache_key(
+    protocol_id,
+    has_sni,
+    http_version,
+    supported_versions,
+    alpn_value,
+    cipher_bin,
+    ext_bin,
+    sigalg_bin
+)
+    return table.concat({
+        tostring(protocol_id or -1),
+        "|",
+        tostring((has_sni == true or has_sni == 1) and 1 or 0),
+        "|",
+        pack_cache_string(http_version),
+        pack_cache_string(supported_versions),
+        pack_cache_string(alpn_value),
+        pack_cache_string(cipher_bin),
+        pack_cache_string(ext_bin),
+        pack_cache_string(sigalg_bin),
+    })
+end
 
 local function sha256_truncated(c, input)
     -- lower() is necessary as txn.c:hex returns uppercase characters
@@ -95,16 +234,48 @@ end
 -- Benchmarks showed that keeping logic in one function (instead of splitting
 -- up into helper functions) improved throughput by ~7-10%.
 local function _ja4(txn)
+    -- Fetch all TLS inputs once.
+    local protocol_id = txn.f:ssl_fc_protocol_hello_id()
+    local has_sni = txn.f:ssl_fc_has_sni()
+    local http_version = txn.f:req_ver()
+    local supported_versions = txn.f:ssl_fc_supported_versions_bin(1)
+    local alpn_value = txn.f:ssl_fc_alpn()
+    local cipher_bin = txn.f:ssl_fc_cipherlist_bin(1)
+    local ext_bin = txn.f:ssl_fc_extlist_bin(1)
+    local sigalg_bin = txn.f:ssl_fc_sigalgs_bin(1)
+
+    local cache_key
+    if CACHE_ENABLED then
+        cache_key = make_cache_key(
+            protocol_id,
+            has_sni,
+            http_version,
+            supported_versions,
+            alpn_value,
+            cipher_bin,
+            ext_bin,
+            sigalg_bin
+        )
+        local cached = cache_get(cache_key)
+        if cached then
+            txn:set_var("txn.ja4", cached.ja4)
+            if RAW_OUTPUTS then
+                txn:set_var("txn.ja4_r", cached.ja4_r)
+                txn:set_var("txn.ja4_o", cached.ja4_o)
+                txn:set_var("txn.ja4_ro", cached.ja4_ro)
+            end
+            return
+        end
+    end
+
     --------------------------------------------
     -- Detect protocol (t=TLS, d=DTLS, q=QUIC)
     --------------------------------------------
-    local protocol_id = txn.f:ssl_fc_protocol_hello_id()
     local is_dtls = DTLS_VERSIONS[protocol_id]
     local protocol
     if is_dtls then
         protocol = "d"
     else
-        local http_version = txn.f:req_ver()
         if http_version and string.sub(http_version, 1, 1) == "3" then
             protocol = "q"
         else
@@ -116,7 +287,6 @@ local function _ja4(txn)
     -- Detect TLS version from supported_versions (fallback to protocol_id)
     -------------------------------------------------------------------------
     local version
-    local supported_versions = txn.f:ssl_fc_supported_versions_bin(1)
     if supported_versions and #supported_versions >= 2 then
         local newest_version = nil
         for i = 1, #supported_versions - 1, 2 do
@@ -144,7 +314,6 @@ local function _ja4(txn)
     -- Extract ALPN (first and last char of negotiated protocol)
     --------------------------------------------------------------
     local alpn
-    local alpn_value = txn.f:ssl_fc_alpn()
     if not alpn_value or alpn_value == "" then
         alpn = "00"
     else
@@ -167,7 +336,6 @@ local function _ja4(txn)
     ------------------
     local ciphers = {}
     local cipher_list_orig = ""
-    local cipher_bin = txn.f:ssl_fc_cipherlist_bin(1)
     if cipher_bin and #cipher_bin >= 2 then
         local count = 0
         for i = 1, #cipher_bin - 1, 2 do
@@ -191,7 +359,6 @@ local function _ja4(txn)
         extensions_orig = {}
     end
     local extension_count = 0
-    local ext_bin = txn.f:ssl_fc_extlist_bin(1)
     if ext_bin and #ext_bin >= 2 then
         local count = 0
         for i = 1, #ext_bin - 1, 2 do
@@ -213,7 +380,6 @@ local function _ja4(txn)
     -- Parse signature algorithms
     -------------------------------
     local signature_algorithms = {}
-    local sigalg_bin = txn.f:ssl_fc_sigalgs_bin(1)
     if sigalg_bin and #sigalg_bin >= 2 then
         local count = 0
         for i = 1, #sigalg_bin - 1, 2 do
@@ -234,8 +400,6 @@ local function _ja4(txn)
     -----------------------------------
     -- Prepare JA4_a (various fields)
     -----------------------------------
-    local has_sni = txn.f:ssl_fc_has_sni()
-
     -- By default, Haproxy converts bools to ints when passing them to Lua.
     -- One Lua gotcha is that 0 is truthy! HAProxy 3.1 or later can be told
     -- to return bools by setting `tune.lua.bool-sample-conversion normal`.
@@ -301,11 +465,27 @@ local function _ja4(txn)
     -------------------------------------
     -- Make accessible to haproxy rules
     -------------------------------------
-    txn:set_var("txn.ja4", fingerprint_prefix .. "_" .. cipher_hash .. "_" .. extension_hash)
+    local ja4_value = fingerprint_prefix .. "_" .. cipher_hash .. "_" .. extension_hash
+    txn:set_var("txn.ja4", ja4_value)
+
+    local ja4_r_value, ja4_o_value, ja4_ro_value
     if RAW_OUTPUTS then
-        txn:set_var("txn.ja4_r", fingerprint_prefix .. "_" .. cipher_list .. "_" .. ja4_c_r)
-        txn:set_var("txn.ja4_o", fingerprint_prefix .. "_" .. cipher_hash_orig .. "_" .. ja4_c_o)
-        txn:set_var("txn.ja4_ro", fingerprint_prefix .. "_" .. cipher_list_orig .. "_" .. ja4_c_ro)
+        ja4_r_value = fingerprint_prefix .. "_" .. cipher_list .. "_" .. ja4_c_r
+        ja4_o_value = fingerprint_prefix .. "_" .. cipher_hash_orig .. "_" .. ja4_c_o
+        ja4_ro_value = fingerprint_prefix .. "_" .. cipher_list_orig .. "_" .. ja4_c_ro
+
+        txn:set_var("txn.ja4_r", ja4_r_value)
+        txn:set_var("txn.ja4_o", ja4_o_value)
+        txn:set_var("txn.ja4_ro", ja4_ro_value)
+    end
+
+    if CACHE_ENABLED and cache_key then
+        cache_put(cache_key, {
+            ja4 = ja4_value,
+            ja4_r = ja4_r_value,
+            ja4_o = ja4_o_value,
+            ja4_ro = ja4_ro_value,
+        })
     end
 end
 
